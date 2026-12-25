@@ -1,13 +1,117 @@
-"""Turn free text into clean values. Phase 2 adds budget, phone and email."""
+"""Turn free text into clean values.
+
+Every function here is plain Python: no LLM, so the same input always gives the
+same answer. Each parse_* function returns None when it cannot read the value,
+and the chatbot then asks again.
+"""
+
+import re
+
+# Outward code (GU5, SW1A), optional spaces, inward code (7AQ)
+_POSTCODE = re.compile(r"\b([A-Z]{1,2}\d[A-Z\d]?)\s*(\d[A-Z]{2})\b", re.IGNORECASE)
+_EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
+_PHONE = re.compile(r"\+?\(?\d[\d\s().-]*\d")
+_AMOUNT = re.compile(
+    r"(?<![\d.,])"                                  # do not start inside a number
+    r"(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)"           # 1,200,000 or 1.2 or 950
+    r"(?:\s*(k|thousand|million|mil|mn|m)\b)?",     # optional unit
+    re.IGNORECASE,
+)
+_MULTIPLIERS = {"k": 1_000, "thousand": 1_000, "m": 1_000_000,
+                "mn": 1_000_000, "mil": 1_000_000, "million": 1_000_000}
+_PHONE_LIKE = re.compile(r"(?:\+|\b0)\d[\d\s()-]{7,}\d")
+_BELOW = re.compile(r"(?<!no )(?<!not )\b(?:under|below|less than)\b")
+
+_SMALLEST_BARE_AMOUNT = 10_000       # "3" in "3 bedrooms" is not a budget
+_LARGEST_AMOUNT = 1_000_000_000      # anything bigger is probably a phone number
 
 
 def normalise_postcode(text: str) -> str:
     """'gu57aq' or ' GU5  7AQ ' -> 'GU5 7AQ'.
 
     The last three characters of a full UK postcode are always the second half.
-    This only tidies the text; it does not check that the postcode is valid.
+    This only tidies the text; parse_postcode checks that it is valid.
     """
     compact = "".join(text.split()).upper()
     if len(compact) < 5:
         return compact
     return f"{compact[:-3]} {compact[-3:]}"
+
+
+def parse_postcode(text: str) -> str | None:
+    """Find a full UK postcode anywhere in the text.
+
+    If there are several, the last one wins, because people correct themselves.
+    A partial postcode such as 'SW3' returns None.
+    """
+    found = _POSTCODE.findall(text)
+    if not found:
+        return None
+    outward, inward = found[-1]
+    return f"{outward} {inward}".upper()
+
+
+def parse_budget(text: str) -> int | None:
+    """'£1.5m', '1,200,000', '1.2 million', '950k' -> whole pounds.
+
+    A range such as '1 to 2 million' gives the upper figure.
+    """
+    cleaned = _POSTCODE.sub(" ", text.lower())
+    cleaned = _PHONE_LIKE.sub(" ", cleaned)        # ignore phone numbers
+    cleaned = re.sub(r"\bhalf a million\b", "0.5 million", cleaned)
+    cleaned = re.sub(r"\b(?:a|one) million\b", "1 million", cleaned)
+
+    amounts = []
+    for match in _AMOUNT.finditer(cleaned):
+        number, unit = match.group(1), match.group(2)
+        if unit is None and number.startswith("0"):
+            continue                                 # phone numbers start with 0
+        value = float(number.replace(",", "")) * _MULTIPLIERS.get(unit, 1)
+        if unit is None and value < _SMALLEST_BARE_AMOUNT:
+            continue
+        if value <= _LARGEST_AMOUNT:
+            amounts.append(round(value))
+
+    if not amounts:
+        return None
+    budget = max(amounts)
+    # "under £1m" means less than £1m, so it must not pass a "£1m or more" check
+    if _BELOW.search(cleaned):
+        budget -= 1
+    return budget
+
+
+def parse_email(text: str) -> str | None:
+    """Return the last valid-looking email address in the text."""
+    for candidate in reversed(text.split()):
+        candidate = candidate.strip("<>()[],;:!?\"'.")
+        if ".." not in candidate and _EMAIL.fullmatch(candidate):
+            return candidate.lower()
+    return None
+
+
+def parse_phone(text: str) -> str | None:
+    """Return the phone number as digits (with + if given).
+
+    The agency has international buyers, so non-UK numbers are accepted.
+    """
+    for match in reversed(list(_PHONE.finditer(text))):
+        raw = match.group()
+        international = raw.startswith("+")
+        if international:
+            raw = raw.replace("(0)", "")             # +44 (0)7700 ... drops the 0
+        digits = re.sub(r"\D", "", raw)
+        if len(set(digits)) == 1:                    # 0000000000 is not a number
+            continue
+        if international:
+            if 8 <= len(digits) <= 15:
+                return f"+{digits}"
+        elif digits.startswith("00"):
+            if 10 <= len(digits) <= 17:
+                return digits
+        elif digits.startswith("0"):
+            if 10 <= len(digits) <= 11:              # UK numbers
+                return digits
+        elif 10 <= len(digits) <= 15:
+            return digits
+    return None
