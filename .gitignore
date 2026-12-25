@@ -1,0 +1,7 @@
+.env
+.venv/
+__pycache__/
+.pytest_cache/
+# Runtime files: captured leads hold personal data
+output/
+.vector_store/

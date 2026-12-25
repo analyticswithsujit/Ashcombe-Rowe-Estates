@@ -1,0 +1,4 @@
+# Phase 1. LangGraph, LangChain and the vector store are added in later phases.
+pydantic>=2.7,<3
+python-dotenv>=1.0,<2
+pytest>=8,<10
