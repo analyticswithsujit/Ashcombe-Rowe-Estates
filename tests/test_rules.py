@@ -106,6 +106,6 @@ def test_lead_is_saved_as_one_line(tmp_path):
     path = tmp_path / "output" / "leads.jsonl"
     lead = Lead(name="Asha", phone="07700900123", email="asha@example.com", journey="seller")
     save_lead(lead, path)
-    save_lead(lead, path)
+    save_lead(lead.model_copy(update={"email": "asha2@example.com"}), path)
     lines = path.read_text(encoding="utf-8").splitlines()
     assert len(lines) == 2 and Lead.model_validate_json(lines[0]) == lead

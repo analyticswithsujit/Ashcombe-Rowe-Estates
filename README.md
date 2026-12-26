@@ -18,6 +18,7 @@ copy .env.example .env          # cp on macOS / Linux, then add your key
 ```bash
 python cli.py                   # chat
 python cli.py --debug           # also shows step, time, model calls, tokens
+streamlit run app.py            # web chat at http://localhost:8501
 python -m pytest -q             # tests (no key or network needed)
 python -m eval.run_eval         # flowchart, language and FAQ cases; writes eval/results.md
 python -m eval.redteam          # hostile inputs
@@ -60,6 +61,7 @@ so after a side question the bot repeats the same question.
 | `src/tools.py` | model tool calling and structured extraction |
 | `src/llm.py` | one place that builds any provider's model |
 | `src/leads.py` | validated lead records in `output/leads.jsonl` |
+| `app.py` | Streamlit web chat; screen only, no business logic |
 
 ## Decisions and trade-offs
 - **The model never decides qualification.** Rules are code, so they are testable and cannot be talked round.
@@ -76,6 +78,7 @@ so after a side question the bot repeats the same question.
 - The name is asked even if the first message already says what the visitor wants.
 - Details given early (budget, postcode) are kept and not asked again.
 - After M1, M2 or M3 the chat ends and no contact details are stored.
+- An exact repeat of a lead is saved once. Any changed detail is saved as a new lead.
 - Matches are listed cheapest first, five at most. "Under offer" counts as not available.
 - "Under / almost £1 million" is below £1 million. A range uses its upper figure.
 - Non-UK phone numbers are accepted, because the agency has international buyers.

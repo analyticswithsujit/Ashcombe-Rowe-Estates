@@ -12,3 +12,6 @@ chromadb>=1,<2
 
 # Conversation flow
 langgraph>=1,<2
+
+# Web chat
+streamlit>=1.40,<2
