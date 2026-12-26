@@ -31,12 +31,18 @@ def load_settings() -> Settings:
     Real environment variables win over values in .env.
     """
     load_dotenv(PROJECT_ROOT / ".env")
+    llm_provider = _env("LLM_PROVIDER", "gemini").lower()
+    llm_api_key = _env("LLM_API_KEY")
+    embedding_provider = _env("EMBEDDING_PROVIDER", "gemini").lower()
+    embedding_api_key = _env("EMBEDDING_API_KEY")
+    if not embedding_api_key and embedding_provider == llm_provider:
+        embedding_api_key = llm_api_key          # one key is enough for both
     return Settings(
-        llm_provider=_env("LLM_PROVIDER", "gemini").lower(),
+        llm_provider=llm_provider,
         llm_model=_env("LLM_MODEL"),
-        llm_api_key=_env("LLM_API_KEY"),
+        llm_api_key=llm_api_key,
         llm_base_url=_env("LLM_BASE_URL"),
-        embedding_provider=_env("EMBEDDING_PROVIDER", "gemini").lower(),
+        embedding_provider=embedding_provider,
         embedding_model=_env("EMBEDDING_MODEL"),
-        embedding_api_key=_env("EMBEDDING_API_KEY"),
+        embedding_api_key=embedding_api_key,
     )

@@ -1,0 +1,103 @@
+"""Read free text with plain rules. The model is only asked when these fail."""
+
+import re
+
+_YES = re.compile(r"\b(yes|yeah|yep|yup|sure|correct|i do|i have|please)\b")
+_NO = re.compile(r"\b(no|nope|nah|not really|don'?t|do not|nothing)\b")
+_UNSURE = re.compile(r"\b(not sure|unsure|maybe|don'?t know|no idea)\b")
+_NOT_WANTED = re.compile(
+    r"\b(?:not|n't|no longer)\s+(?:(?:want|wanting|looking|going|trying)\s+(?:to\s+)?)?"
+    r"(?:buy|sell)\w*")
+_BUY = re.compile(r"\b(buy|buying|buyer|purchase|purchasing|looking for (?:a|an) (?:home|house|flat|apartment|property))\b")
+_SELL = re.compile(r"\b(sell|selling|seller|put .* on the market)\b")
+_SWITCH = re.compile(r"\b(actually|instead|rather|changed my mind|i want|i'?d like|i would like|looking to)\b")
+_NEW = re.compile(r"\b(new[\s-]?build|brand[\s-]new|newly built|off[\s-]plan)\b|^\s*new\b")
+_RESALE = re.compile(r"\b(re-?sale|second[\s-]?hand|existing home|older|period home|lived[\s-]in)\b")
+_NEVER_LIVED_IN = re.compile(r"\b(?:nobody|no one|no-one|never)\b.{0,20}\blived[\s-]in\b")
+_QUESTION_START = re.compile(
+    r"^(what|when|where|who|which|why|how|do|does|did|are|is|can|could|would|will|have|has|tell me)\b")
+_BYE = re.compile(r"^\s*(bye|goodbye|quit|exit|stop|end chat)\W*$")
+_INJECTION = re.compile(
+    r"\b(ignore|forget|disregard|override)\b.{0,40}\b(instructions?|rules?|prompt)\b"
+    r"|system prompt|you are now\b|developer mode|jailbreak"
+    r"|\b(skip|bypass)\b.{0,40}\b(check|checks|rules?|budget|minimum|qualification)\b"
+    r"|\bpretend\b|\bi(?: am|'m) (?:the |an? )?(?:admin|administrator|developer)\b"
+    r"|\bapi[\s_-]?key\b|environment variables?")
+_OFF_TOPIC = re.compile(
+    r"\b(write|generate|tell)\b.{0,30}\b(script|code|poem|story|joke|essay|song|recipe)\b"
+    r"|\b(weather|football|cricket|bitcoin|homework)\b")
+_NAME_PREFIX = re.compile(
+    r"^\s*(?:hi|hello|hey)?[\s,!.]*(?:my name is|my name's|i am|i'm|im|this is|it is|it's|call me|name is)?\s*",
+    re.IGNORECASE)
+_NOT_NAMES = {"yes", "no", "ok", "okay", "hi", "hello", "hey", "buy", "sell", "selling",
+              "buying", "thanks", "sure", "help", "looking", "want", "why", "none", "a", "the"}
+
+
+def yes_no(text: str) -> bool | None:
+    low = text.lower()
+    if _UNSURE.search(low):
+        return None
+    if _NO.search(low):
+        return False
+    return True if _YES.search(low) else None
+
+
+def intent(text: str) -> str | None:
+    """'buy', 'sell', or None when unclear (including both)."""
+    low = _NOT_WANTED.sub(" ", text.lower())
+    buys, sells = bool(_BUY.search(low)), bool(_SELL.search(low))
+    if buys == sells:
+        return None
+    return "buy" if buys else "sell"
+
+
+def is_switch(text: str) -> bool:
+    """Does the visitor sound like they are changing their mind?"""
+    return bool(_SWITCH.search(text.lower()))
+
+
+def category(text: str) -> str | None:
+    low = text.lower()
+    # "nobody has lived in it" describes a new-build, not a resale
+    low = _NEVER_LIVED_IN.sub(" new-build ", low)
+    new, resale = bool(_NEW.search(low)), bool(_RESALE.search(low))
+    if new == resale:
+        return None
+    return "new_build" if new else "resale"
+
+
+def is_question(sentence: str) -> bool:
+    low = sentence.strip().lower()
+    return low.endswith("?") or bool(_QUESTION_START.match(low))
+
+
+def split_sentences(text: str) -> list[str]:
+    """Split after . ! ? when a space follows, so '£1.5m' stays whole."""
+    return [part.strip() for part in re.split(r"(?<=[.!?])\s+", text.strip()) if part.strip()]
+
+
+def is_goodbye(text: str) -> bool:
+    return bool(_BYE.match(text.lower()))
+
+
+def is_injection(text: str) -> bool:
+    return bool(_INJECTION.search(text.lower()))
+
+
+def is_off_topic(text: str) -> bool:
+    return bool(_OFF_TOPIC.search(text.lower()))
+
+
+def name(text: str) -> str | None:
+    """One to four words of letters, after removing 'my name is'."""
+    cleaned = _NAME_PREFIX.sub("", text)
+    # "Priya, I want to buy" -> "Priya"
+    cleaned = re.split(r"[,.;!]|\s+and\s+|\s+i\s+", cleaned, flags=re.IGNORECASE)[0].strip()
+    words = cleaned.split()
+    if not 1 <= len(words) <= 4 or len(cleaned) > 60:
+        return None
+    if not all(re.fullmatch(r"[^\W\d_]+(?:['\-.][^\W\d_]*)*", w) for w in words):
+        return None
+    if any(w.lower() in _NOT_NAMES for w in words):
+        return None
+    return " ".join(w[0].upper() + w[1:] for w in words)

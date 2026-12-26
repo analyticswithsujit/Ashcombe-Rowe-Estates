@@ -99,3 +99,12 @@ def find_property(properties: list[Property], text: str) -> list[Property]:
             return inside
 
     return _narrow(_fuzzy(properties, query), query)
+
+
+def choose_from(candidates: list[Property], text: str) -> list[Property]:
+    """The visitor says which one they mean, by name, street or postcode."""
+    named = find_property(candidates, text)
+    if len(named) == 1:
+        return named
+    located = _narrow(candidates, _simplify(text))
+    return located if len(located) < len(candidates) else named

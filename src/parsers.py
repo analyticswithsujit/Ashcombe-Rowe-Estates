@@ -20,8 +20,15 @@ _AMOUNT = re.compile(
 _MULTIPLIERS = {"k": 1_000, "thousand": 1_000, "m": 1_000_000,
                 "mn": 1_000_000, "mil": 1_000_000, "million": 1_000_000}
 _PHONE_LIKE = re.compile(r"(?:\+|\b0)\d[\d\s()-]{7,}\d")
-_BELOW = re.compile(r"(?<!no )(?<!not )\b(?:under|below|less than)\b")
+_NEGATIVE = re.compile(r"(?:\b(?:minus|negative)\s+|(?<![\w.])-\s?(?<!\s-\s))£?\d[\d,.]*\s*(?:k|m|million|thousand)?\b")
+_BELOW = re.compile(r"(?<!no )(?<!not )\b(?:under|below|less than|almost|nearly|just short of)\b")
 
+# "I don't have 1 million", "not 2m": that figure is not their budget
+_NEGATED = re.compile(
+    r"(?:\bnot|n't|\bdont|\bcant|\bcannot)\s+(?:(?:have|got|afford|spend)\s+)?"
+    r"(?:a\s+)?£?\d[\d,.]*\s*(?:k|m|million|thousand)?\b")
+_RANGE = re.compile(r"\bbetween\b|\bfrom\b.+\bto\b|(?:\d|k|m|million)\s*(?:-|–|to)\s*£?\d")
+_OTHER_CURRENCY = re.compile(r"[$€₹]|\b(?:dollars?|usd|euros?|eur|rupees?|inr|crores?|lakhs?)\b")
 _SMALLEST_BARE_AMOUNT = 10_000       # "3" in "3 bedrooms" is not a budget
 _LARGEST_AMOUNT = 1_000_000_000      # anything bigger is probably a phone number
 
@@ -51,15 +58,33 @@ def parse_postcode(text: str) -> str | None:
     return f"{outward} {inward}".upper()
 
 
+def unclear_amount(text: str) -> bool:
+    """Wording the model must not be asked to guess an amount from."""
+    low = text.lower()
+    return bool(_NEGATIVE.search(low) or _OTHER_CURRENCY.search(low)
+                or re.search(r"\bnot\b|n't|\bdont\b|\bcant\b|\bcannot\b", low)
+                or len(re.findall(r"\d[\d,.]*\s*(?:k|m|million)\b", low)) > 1)
+
+
+def valid_budget(amount: int) -> bool:
+    """Used to check an amount that came from the model."""
+    return _SMALLEST_BARE_AMOUNT <= amount <= _LARGEST_AMOUNT
+
+
 def parse_budget(text: str) -> int | None:
     """'£1.5m', '1,200,000', '1.2 million', '950k' -> whole pounds.
 
-    A range such as '1 to 2 million' gives the upper figure.
+    A range such as '1 to 2 million' gives the upper figure. Returns None when
+    unsure (two unrelated figures, another currency), so the bot asks again.
     """
+    if _OTHER_CURRENCY.search(text.lower()):
+        return None
     cleaned = _POSTCODE.sub(" ", text.lower())
     cleaned = _PHONE_LIKE.sub(" ", cleaned)        # ignore phone numbers
+    cleaned = _NEGATIVE.sub(" ", cleaned)          # "-5 million" is not a budget
     cleaned = re.sub(r"\bhalf a million\b", "0.5 million", cleaned)
     cleaned = re.sub(r"\b(?:a|one) million\b", "1 million", cleaned)
+    cleaned = _NEGATED.sub(" ", cleaned)
 
     amounts = []
     for match in _AMOUNT.finditer(cleaned):
@@ -73,6 +98,9 @@ def parse_budget(text: str) -> int | None:
             amounts.append(round(value))
 
     if not amounts:
+        return None
+    # Never pick the bigger of two unrelated figures
+    if len(set(amounts)) > 1 and not _RANGE.search(cleaned):
         return None
     budget = max(amounts)
     # "under £1m" means less than £1m, so it must not pass a "£1m or more" check
@@ -115,3 +143,9 @@ def parse_phone(text: str) -> str | None:
         elif 10 <= len(digits) <= 15:
             return digits
     return None
+
+
+def mask_pii(text: str) -> str:
+    """Hide emails and phone numbers before text is sent to a model or a log."""
+    text = _EMAIL.sub("[email]", text)
+    return _PHONE_LIKE.sub("[phone]", re.sub(r"\b\d{10,15}\b", "[phone]", text))
