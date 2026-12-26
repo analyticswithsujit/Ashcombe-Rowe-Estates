@@ -344,3 +344,10 @@ def test_range_still_uses_the_upper_figure(chat):
 def test_never_lived_in_means_new_build(chat, text):
     chat.say("Hi", "Asha", "buy", "no", text)
     assert chat.step == "a1_budget"
+
+
+@pytest.mark.parametrize("text", ["I am just browsing around", "still looking", "not yet",
+                                  "nothing in particular"])
+def test_indirect_no_to_specific_property(chat, text):
+    chat.say("Hi", "Asha", "buy", text)
+    assert chat.step == "category"

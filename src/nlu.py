@@ -5,6 +5,9 @@ import re
 _YES = re.compile(r"\b(yes|yeah|yep|yup|sure|correct|i do|i have|please)\b")
 _NO = re.compile(r"\b(no|nope|nah|not really|don'?t|do not|nothing)\b")
 _UNSURE = re.compile(r"\b(not sure|unsure|maybe|don'?t know|no idea)\b")
+_NOTHING_IN_MIND = re.compile(
+    r"\bjust (?:\w+ )?(?:browsing|looking)\b|\b(?:still (?:looking|searching|deciding)|not yet"
+    r"|nothing (?:specific|particular)|none in particular|open to (?:anything|options|ideas))\b")
 _NOT_WANTED = re.compile(
     r"\b(?:not|n't|no longer)\s+(?:(?:want|wanting|looking|going|trying)\s+(?:to\s+)?)?"
     r"(?:buy|sell)\w*")
@@ -31,6 +34,11 @@ _NAME_PREFIX = re.compile(
     re.IGNORECASE)
 _NOT_NAMES = {"yes", "no", "ok", "okay", "hi", "hello", "hey", "buy", "sell", "selling",
               "buying", "thanks", "sure", "help", "looking", "want", "why", "none", "a", "the"}
+
+
+def has_nothing_in_mind(text: str) -> bool:
+    """An indirect "no" to "Do you have a specific property in mind?"."""
+    return bool(_NOTHING_IN_MIND.search(text.lower()))
 
 
 def yes_no(text: str) -> bool | None:

@@ -246,6 +246,8 @@ def build_graph(deps: Deps):
                 found |= {"category": kind, "specific": False}
             elif homes:
                 found |= {"specific": True} | pick(homes)
+            elif nlu.has_nothing_in_mind(text):
+                found["specific"] = False
             elif (reply := nlu.yes_no(text)) is not None:
                 found["specific"] = reply
 
