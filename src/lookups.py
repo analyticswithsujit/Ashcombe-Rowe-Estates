@@ -21,6 +21,14 @@ def describe(prop: Property) -> str:
     return f"{prop.property_name} · {prop.bedrooms} bed · £{prop.price_gbp:,}"
 
 
+def full_address(prop: Property) -> str:
+    """Name, street and postcode, without repeating a name the address starts with."""
+    street = prop.address
+    if not street.lower().startswith(prop.property_name.lower()):
+        street = f"{prop.property_name}, {street}"
+    return f"{street} ({prop.postcode})"
+
+
 def _simplify(text: str) -> str:
     """Lower case, no punctuation, single spaces."""
     text = text.lower().replace("'", "").replace("\u2019", "")

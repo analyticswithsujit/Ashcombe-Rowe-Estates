@@ -28,7 +28,7 @@ from langgraph.graph import END, START, StateGraph
 from src import nlu
 from src.data_loader import Property
 from src.leads import LEADS_FILE, Lead, save_lead
-from src.lookups import choose_from, describe, find_property
+from src.lookups import choose_from, describe, find_property, full_address
 from src.parsers import (
     mask_pii,
     parse_budget,
@@ -444,7 +444,7 @@ def build_graph(deps: Deps):
                        property_id=None, budget=None, postcode=None)
         if candidates := state.get("candidate_ids"):
             listing = "\n".join(
-                f"{n}. {by_id[i].property_name}, {by_id[i].address} ({by_id[i].postcode})"
+                f"{n}. {full_address(by_id[i])}"
                 for n, i in enumerate(candidates[:5], start=1))
             if len(candidates) > 5:
                 listing += "\nThere are more. You can also give me the house number or name."

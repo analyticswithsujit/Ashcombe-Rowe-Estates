@@ -351,3 +351,10 @@ def test_never_lived_in_means_new_build(chat, text):
 def test_indirect_no_to_specific_property(chat, text):
     chat.say("Hi", "Asha", "buy", text)
     assert chat.step == "category"
+
+
+def test_which_one_list_does_not_repeat_the_name(chat):
+    specific(chat)
+    reply = chat.say("Fairview Terrace")
+    assert "1. Apartment 1, Fairview Terrace, 55 Austen Road (GU5 7AQ)" in reply
+    assert reply.count("Apartment 1, Fairview Terrace") == 1
