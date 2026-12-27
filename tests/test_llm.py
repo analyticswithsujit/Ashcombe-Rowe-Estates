@@ -37,3 +37,25 @@ def test_one_key_is_reused_for_embeddings(monkeypatch):
     monkeypatch.setenv("LLM_API_KEY", "abc")
     monkeypatch.setenv("EMBEDDING_API_KEY", "")
     assert load_settings().embedding_api_key == "abc"
+
+
+def test_local_embeddings_need_no_key(monkeypatch):
+    class Fake:                                  # no download during tests
+        def __call__(self, texts):
+            return [[1.0, 0.0] for _ in texts]
+
+    monkeypatch.setattr(
+        "chromadb.utils.embedding_functions.DefaultEmbeddingFunction", Fake)
+    local = replace(BASE, embedding_provider="local", embedding_model="", embedding_api_key="")
+    assert get_embeddings(local).embed_query("hello") == [1.0, 0.0]
+
+
+def test_local_rejects_an_unknown_model_name():
+    with pytest.raises(ModelConfigError):
+        get_embeddings(replace(BASE, embedding_provider="local", embedding_model="other"))
+
+
+def test_tokenizer_still_has_what_the_local_model_needs():
+    from tokenizers import Tokenizer      # tokenizers 1.0 dropped these
+
+    assert hasattr(Tokenizer, "enable_truncation") and hasattr(Tokenizer, "enable_padding")

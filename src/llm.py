@@ -3,6 +3,7 @@
 Changing provider means editing .env only. No other file knows which one is used.
 """
 
+from langchain_core.embeddings import Embeddings
 from pydantic import BaseModel
 
 from src.config import Settings
@@ -18,6 +19,7 @@ OPENAI_COMPATIBLE = {
 }
 EMBEDDING_CAPABLE = {"openai", "openrouter", "mistral", "ollama"}
 
+LOCAL_EMBEDDING_MODEL = "all-MiniLM-L6-v2"
 TIMEOUT_SECONDS = 30
 MAX_RETRIES = 2          # the client waits and retries on rate limits (429) and 5xx
 
@@ -65,8 +67,34 @@ def get_chat_model(settings: Settings):
     raise ModelConfigError(f"Unsupported LLM_PROVIDER: {provider!r}")
 
 
+class LocalEmbeddings(Embeddings):
+    """all-MiniLM-L6-v2 on this computer, using the copy built into Chroma.
+
+    No key and no large extra install. The model downloads once, on first use.
+    """
+
+    model = LOCAL_EMBEDDING_MODEL    # part of the vector collection's name
+
+    def __init__(self) -> None:
+        from chromadb.utils.embedding_functions import DefaultEmbeddingFunction
+
+        self._embed = DefaultEmbeddingFunction()
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return [[float(x) for x in vector] for vector in self._embed(texts)]
+
+    def embed_query(self, text: str) -> list[float]:
+        return self.embed_documents([text])[0]
+
+
 def get_embeddings(settings: Settings):
     provider = settings.embedding_provider
+    if provider == "local":
+        if settings.embedding_model not in ("", LOCAL_EMBEDDING_MODEL):
+            raise ModelConfigError(
+                f"With EMBEDDING_PROVIDER=local, EMBEDDING_MODEL must be {LOCAL_EMBEDDING_MODEL}.")
+        return LocalEmbeddings()
+
     model = _require(settings.embedding_model, "EMBEDDING_MODEL")
 
     if provider == "gemini":

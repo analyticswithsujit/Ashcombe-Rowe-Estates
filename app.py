@@ -8,6 +8,7 @@ This file only draws the screen. All decisions stay in src/.
 import streamlit as st
 
 from src.chat import ChatBot, build_deps
+from src.observability import TRACE_FILE
 
 st.set_page_config(page_title="Ashcombe & Rowe Estates", page_icon="🏡")
 
@@ -15,7 +16,7 @@ st.set_page_config(page_title="Ashcombe & Rowe Estates", page_icon="🏡")
 @st.cache_resource
 def load_bot() -> ChatBot:
     """Built once: data, models and FAQ index are shared by all visitors."""
-    return ChatBot(build_deps())
+    return ChatBot(build_deps(), trace_path=TRACE_FILE)
 
 
 def new_chat(bot: ChatBot) -> None:
@@ -51,7 +52,7 @@ if message:
     reply = bot.send(session, message)
     m = bot.last_metrics
     debug = (f"step={bot.step(session)} · {m.latency_ms} ms · model calls={m.llm_calls} · "
-             f"tokens={m.input_tokens}+{m.output_tokens}")
+             f"tokens={m.input_tokens}+{m.output_tokens} · cost=\\${m.cost_usd}")
     st.session_state.history += [("user", message, ""), ("assistant", reply, debug)]
     if bot.ended(session):
         st.rerun()                                     # redraw with the input switched off

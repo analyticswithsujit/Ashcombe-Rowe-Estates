@@ -65,8 +65,8 @@ class FaqIndex:
             try:
                 self._store = self._build_store(embeddings, persist_dir)
             except Exception as error:   # bad key, no network, rate limit
-                logger.warning("Vector search is off, using keywords only: %s",
-                               type(error).__name__)
+                logger.warning("Vector search is off, using keywords only: %s: %.200s",
+                               type(error).__name__, error)
 
     @property
     def uses_vectors(self) -> bool:
@@ -127,7 +127,7 @@ class FaqIndex:
                 hits = self._store.similarity_search(query, k=k * 2)
                 rankings.append([doc.metadata["faq_id"] for doc in hits])
             except Exception as error:
-                logger.warning("Vector search failed: %s", type(error).__name__)
+                logger.warning("Vector search failed: %s: %.200s", type(error).__name__, error)
 
         fused: dict[str, float] = {}
         for ranking in rankings:
@@ -170,7 +170,7 @@ def answer_faq(question: str, index: FaqIndex, select: Selector | None = None) -
             # Ids the model made up are dropped
             chosen = [i for i in select(safe_question, candidates) if i in allowed][:2]
         except Exception as error:
-            logger.warning("Model unavailable for FAQ: %s", type(error).__name__)
+            logger.warning("Model unavailable for FAQ: %s: %.200s", type(error).__name__, error)
 
     if chosen is None:
         # No model: be strict. A wrong answer is worse than "please call us".

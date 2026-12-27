@@ -19,6 +19,7 @@ copy .env.example .env          # cp on macOS / Linux, then add your key
 python cli.py                   # chat
 python cli.py --debug           # also shows step, time, model calls, tokens
 streamlit run app.py            # web chat at http://localhost:8501
+uvicorn api:app --port 8000     # HTTP API, try it at http://localhost:8000/docs
 python -m pytest -q             # tests (no key or network needed)
 python -m eval.run_eval         # flowchart, language and FAQ cases; writes eval/results.md
 python -m eval.redteam          # hostile inputs
@@ -30,10 +31,45 @@ On a free tier add `--delay 5` to the eval commands.
 Set in `.env`; no code change is needed.
 `LLM_PROVIDER`: gemini, openai, groq, openrouter, cerebras, mistral, ollama.
 The chat model must support tool calling.
-Embeddings: gemini, openai, openrouter, mistral, ollama.
+Embeddings: gemini, openai, openrouter, mistral, ollama, or `local`.
 
-**Tested with:** Gemini, `gemini-3.5-flash-lite` and `gemini-embedding-001`.
+`EMBEDDING_PROVIDER=local` with `EMBEDDING_MODEL=all-MiniLM-L6-v2` needs no key, so FAQ search
+works with a Groq or Cerebras chat key alone. It runs the model built into Chroma and
+downloads it on first use.
+
+### Why Gemini is the default for embeddings
+31 reworded FAQ questions, written by hand from `faq.csv`, plus the 23-case evaluation
+(`python -m eval.compare_embeddings`, full result in `eval/embedding_comparison.md`):
+
+| Model | Right entry first | In top 6 (meaning only) | In top 6 (with keywords) | Search time | Evaluation |
+|---|---|---|---|---|---|
+| gemini-embedding-001 | 28/31 | 31/31 | 31/31 | 521 ms | 23/23 |
+| all-MiniLM-L6-v2 (local) | 26/31 | 30/31 | 29/31 | 297 ms | 23/23 |
+
+Gemini found more of the right entries, so it stays the default. Local was faster, needs no key
+and is a reasonable choice with a Groq or Cerebras chat key. The set is small, so it compares
+the two models and does not measure real-world accuracy. Search times are from one laptop.
+
+**Tested with:** Gemini, `gemini-3.5-flash-lite` and `gemini-embedding-001`; also local `all-MiniLM-L6-v2` embeddings.
 Other providers are supported by the code but were not tested.
+
+### API
+`POST /session` returns a `session_id`. `POST /chat` takes `{"session_id", "message"}`.
+`GET /health` checks the service. There is no authentication; add it before real use.
+
+### Docker
+```bash
+docker build -t ashcombe-bot .
+docker run --env-file .env -p 8000:8000 ashcombe-bot
+docker run --env-file .env -p 8501:8501 ashcombe-bot streamlit run app.py --server.address 0.0.0.0
+```
+The Dockerfile has not been build-tested.
+
+### Observability
+Each turn is logged to `output/traces.jsonl`: step, time, model calls, tokens and cost.
+No message text is stored. Set `LLM_PRICE_INPUT` and `LLM_PRICE_OUTPUT` to get a cost
+(embedding cost is not included). LangSmith can be switched on with its usual variables;
+message text is hidden from it by default.
 
 ## Architecture
 ```mermaid
@@ -61,7 +97,14 @@ so after a side question the bot repeats the same question.
 | `src/tools.py` | model tool calling and structured extraction |
 | `src/llm.py` | one place that builds any provider's model |
 | `src/leads.py` | validated lead records in `output/leads.jsonl` |
-| `app.py` | Streamlit web chat; screen only, no business logic |
+| `app.py`, `api.py` | Streamlit web chat and FastAPI; no business logic |
+
+## How each data source is read
+| Source | Method | Why |
+|---|---|---|
+| `faq.csv` (47 entries) | RAG: Chroma vector search plus keyword search; the model picks the entry | visitors reword questions; the answer text is copied from the file |
+| `properties_for_buyers.csv` (247) | exact filters on postcode, category, status, price; name/address match for one property | prices and status must be exact; similarity search could return a sold or wrong home |
+| `seller_coverage.csv` (100) | exact postcode membership after normalising | it is a yes/no rule |
 
 ## Decisions and trade-offs
 - **The model never decides qualification.** Rules are code, so they are testable and cannot be talked round.
@@ -92,9 +135,16 @@ so after a side question the bot repeats the same question.
 - A property question outside the expected wording may get "I don't have that information".
 
 ## Production hardening
-- Postgres or Redis checkpointer, and a database or CRM for leads.
-- Access control, encryption and a retention period for lead data (UK GDPR), with consent wording.
-- Rate limiting per visitor, and bot protection.
-- Tracing with phone and email redacted before anything leaves the service.
-- Eval and hostile tests in CI, run again when the model changes.
-- Fallback model provider, timeouts and alerting.
+
+| Risk | Handled now | With more time |
+|---|---|---|
+| Prompt injection | model cannot decide or write replies; word filter | classifier, ongoing attack tests in CI |
+| Invented facts | replies are built from the data files | monitor unanswered questions and grow the FAQ |
+| Wrong model output | validated with the same rules as visitor input | eval gate on every model change |
+| Personal data sent to the model | phone and email masked first | broader PII detection (names, addresses) |
+| Leaked keys or lead data | environment variables; `.env` and `output/` ignored by git | secret manager, encryption, access control |
+| Privacy law (UK GDPR) | contacts asked only from qualified leads | consent wording, retention period, deletion on request |
+| Provider outage or rate limit | timeout, retries, then plain rules | fallback provider, alerting |
+| Fake or repeated leads | format checks; exact repeats saved once | phone/email verification, unique key in a database |
+| Abuse and cost | input cut to 1,000 characters | rate limiting per visitor, bot protection, budget alerts |
+| Restart or several servers | not handled: memory and a local file | Postgres or Redis checkpointer, CRM |

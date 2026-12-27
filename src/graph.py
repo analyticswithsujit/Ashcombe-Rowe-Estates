@@ -117,7 +117,7 @@ def _safe(function, *args):
     try:
         return function(*args)
     except Exception as error:
-        logger.warning("Model call failed: %s", type(error).__name__)
+        logger.warning("Model call failed: %s: %.200s", type(error).__name__, error)
         return None
 
 

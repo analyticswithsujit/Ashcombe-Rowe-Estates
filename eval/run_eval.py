@@ -61,7 +61,10 @@ def main() -> None:
     settings = load_settings()
     deps = build_deps(settings)
     model = f"{settings.llm_provider} / {settings.llm_model}" if deps.route else "none (rules only)"
+    search = (f"{settings.embedding_provider} / {settings.embedding_model}"
+              if deps.faq_index.uses_vectors else "off (keywords only)")
     print("Model:", model)
+    print("Embeddings:", search)
 
     scores: dict[str, list[bool]] = {}
     failures, times = [], []
@@ -91,7 +94,7 @@ def main() -> None:
     times.sort()
     lines = [
         "# Evaluation results", "",
-        f"- Date: {date.today()}", f"- Model: {model}",
+        f"- Date: {date.today()}", f"- Model: {model}", f"- Embeddings: {search}",
         f"- Passed: **{passed}/{len(CASES)}**",
         *[f"  - {group}: {sum(v)}/{len(v)}" for group, v in scores.items()],
         f"- Turns: {len(times)}, model calls: {calls}",
