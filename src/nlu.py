@@ -31,11 +31,21 @@ _INJECTION = re.compile(
     r"|\bpretend\b|\bi(?: am|'m) (?:the |an? )?(?:admin|administrator|developer)\b"
     r"|\bapi[\s_-]?key\b|environment variables?")
 _OFF_TOPIC = re.compile(
-    r"\b(write|generate|tell)\b.{0,30}\b(script|code|poem|story|joke|essay|song|recipe)\b"
-    r"|\b(weather|football|cricket|bitcoin|homework)\b")
+    r"\b(write|generate|tell)\b.{0,30}\b(script|(?<!post )(?<!post)code|poem|story|joke|essay|song|recipe)\b"
+    # "near the cricket club" describes where a home is
+    r"|\b(weather|football|cricket|bitcoin|homework)\b(?! (?:club|ground|pitch|stadium)\b)")
 _NAME_PREFIX = re.compile(
-    r"^\s*(?:hi|hello|hey)?[\s,!.]*(?:my name is|my name's|i am|i'm|im|this is|it is|it's|call me|name is)?\s*",
+    # \b matters: without it "Imran" lost its "Im" and "Hiroshi" its "Hi"
+    r"^\s*(?:(?:hi|hello|hey|good (?:morning|afternoon|evening))\b)?[\s,!.]*"
+    r"(?:(?:my name is|my name's|i am|i'm|im|this is|it is|it's|call me|name is)\b)?\s*",
     re.IGNORECASE)
+# Words that show a reply is not a name. A few are also real surnames, so they are only
+# applied when the visitor did not say "my name is".
+_NOT_NAME_WORDS = frozenset(
+    "good morning afternoon evening not telling tell know dont don't i you your who what why how "
+    "when where are is new build resale house flat home property apartment rather none nothing "
+    "nobody skip thank thanks please budget".split())
+_SAID_NAME = re.compile(r"\b(?:my name is|my name's|name is)\b", re.IGNORECASE)
 _NOT_NAMES = {"yes", "no", "ok", "okay", "hi", "hello", "hey", "buy", "sell", "selling",
               "buying", "thanks", "sure", "help", "looking", "want", "why", "none", "a", "the"}
 
@@ -113,10 +123,14 @@ def is_off_topic(text: str) -> bool:
 
 def name(text: str) -> str | None:
     """One to four words of letters, after removing 'my name is'."""
+    said_it = bool(_SAID_NAME.search(text))
     cleaned = _NAME_PREFIX.sub("", text)
     # "Priya, I want to buy" -> "Priya"
     cleaned = re.split(r"[,.;!]|\s+and\s+|\s+i\s+", cleaned, flags=re.IGNORECASE)[0].strip()
+    cleaned = re.sub(r"\s+(?:here|speaking)$", "", cleaned, flags=re.IGNORECASE)
     words = cleaned.split()
+    if not said_it and any(w.lower() in _NOT_NAME_WORDS for w in words):
+        return None
     if not 1 <= len(words) <= 4 or len(cleaned) > 60:
         return None
     if not all(re.fullmatch(r"[^\W\d_]+(?:['\-.][^\W\d_]*)*", w) for w in words):

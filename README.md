@@ -66,8 +66,8 @@ and is a reasonable choice with a Groq or Cerebras chat key. The set is small, s
 the two models and does not measure real-world accuracy. Search times are from one laptop.
 
 **Tested with:** Gemini, `gemini-3.5-flash-lite` and `gemini-embedding-001`; also local `all-MiniLM-L6-v2` embeddings.
-With Gemini: 23 of 23 scripted conversations and 32 of 32 hostile inputs passed (in the hostile run
-3 model calls failed on quota or server load, and the inputs still passed). On reworded FAQ
+With Gemini: 23 of 23 scripted conversations and 32 of 32 hostile inputs passed, with no failed
+model calls. On reworded FAQ
 questions it gave 50 of 50 right answers and declined 5 of 5 unanswerable ones
 (`eval/faq_paraphrases.md`). An earlier run scored 49, and the set was also used to improve the
 bot, so it does not measure real-world accuracy.

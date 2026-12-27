@@ -8,8 +8,8 @@
   - language: 5/5
   - faq: 6/6
 - Turns: 117, model calls: 13
-- Tokens: 3965 in, 296 out (chat model only, embeddings not counted)
-- Time per turn: median 10 ms, slowest 6617 ms
+- Tokens: 3965 in, 291 out (chat model only, embeddings not counted)
+- Time per turn: median 10 ms, slowest 4031 ms
 
 ## Failures
 None.

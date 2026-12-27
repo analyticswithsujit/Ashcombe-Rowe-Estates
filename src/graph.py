@@ -131,6 +131,11 @@ def build_graph(deps: Deps):
                 f"{prop.property_type.lower()} priced at £{prop.price_gbp:,}. "
                 f"It is {_STATUS_WORDS[prop.status]}.")
 
+    def _about_a_home(text: str) -> bool:
+        """A postcode, buy or sell, or a named property: not an off-topic message."""
+        return bool(parse_postcode(text) or nlu.intent(text)
+                    or find_property(deps.properties, text))
+
     # ---------------------------------------------------------------- guard
 
     def guard(state: ChatState) -> dict:
@@ -141,7 +146,7 @@ def build_graph(deps: Deps):
             return fresh | {"replies": [ENDED_MESSAGE], "stop": True}
         if nlu.is_goodbye(text):
             return fresh | {"replies": [GOODBYE], "step": Step.ENDED, "stop": True}
-        if nlu.is_injection(text) or nlu.is_off_topic(text):
+        if nlu.is_injection(text) or (nlu.is_off_topic(text) and not _about_a_home(text)):
             return fresh | {"replies": [OFF_TOPIC, QUESTIONS[step]], "stop": True}
         if not text:
             return fresh | {"replies": [QUESTIONS[step]], "stop": True}

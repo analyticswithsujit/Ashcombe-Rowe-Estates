@@ -4,6 +4,7 @@ The file holds personal data, so output/ is listed in .gitignore.
 """
 
 import json
+import logging
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
@@ -12,6 +13,8 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from src.config import PROJECT_ROOT
+
+logger = logging.getLogger(__name__)
 
 LEADS_FILE = PROJECT_ROOT / "output" / "leads.jsonl"
 
@@ -43,6 +46,15 @@ def _identity(lead: dict) -> tuple:
             lead.get("postcode"), lead.get("budget"), tuple(lead.get("property_ids") or []))
 
 
+def _same(line: str, identity: tuple) -> bool:
+    """A damaged line is reported and skipped, so it cannot block new leads."""
+    try:
+        return _identity(json.loads(line)) == identity
+    except (ValueError, KeyError, TypeError, AttributeError):
+        logger.warning("Skipped a damaged line in the lead file")
+        return False
+
+
 def save_lead(lead: Lead, path: Path = LEADS_FILE) -> bool:
     """Add one lead as one JSON line, unless the same one is already there.
 
@@ -50,11 +62,12 @@ def save_lead(lead: Lead, path: Path = LEADS_FILE) -> bool:
     """
     path.parent.mkdir(parents=True, exist_ok=True)
     with _lock:
-        if path.exists():
-            new = _identity(lead.model_dump())
-            for line in path.read_text(encoding="utf-8").splitlines():
-                if line.strip() and _identity(json.loads(line)) == new:
-                    return False
+        text = path.read_text(encoding="utf-8", errors="replace") if path.exists() else ""
+        new = _identity(lead.model_dump())
+        if any(_same(line, new) for line in text.splitlines() if line.strip()):
+            return False
         with path.open("a", encoding="utf-8") as handle:
+            if text and not text.endswith("\n"):
+                handle.write("\n")          # never join onto a half-written line
             handle.write(lead.model_dump_json() + "\n")
     return True

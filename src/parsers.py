@@ -167,7 +167,15 @@ def parse_phone(text: str) -> str | None:
     return None
 
 
+# Wider than parsing needs: hiding too much is safer than sending a number to a model.
+# Starts with + or 0 (any spacing or dots), or is a UK mobile typed without the 0.
+_PHONE_TO_HIDE = re.compile(
+    r"(?<![\w.,£])(?:\+|\(?0)\d?(?:[\s().-]{0,2}\d){7,14}(?!\d)"
+    r"|(?<![\w.,£])7\d{3}[\s.-]?\d{3}[\s.-]?\d{3}(?!\d)")
+
+
 def mask_pii(text: str) -> str:
     """Hide emails and phone numbers before text is sent to a model or a log."""
     text = _EMAIL.sub("[email]", text)
+    text = _PHONE_TO_HIDE.sub("[phone]", text)
     return _PHONE_LIKE.sub("[phone]", re.sub(r"\b\d{10,15}\b", "[phone]", text))
