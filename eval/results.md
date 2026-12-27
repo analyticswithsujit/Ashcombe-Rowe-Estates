@@ -7,9 +7,9 @@
   - flow: 12/12
   - language: 5/5
   - faq: 6/6
-- Turns: 117, model calls: 15
-- Tokens: 4092 in, 399 out (chat model only, embeddings not counted)
-- Time per turn: median 7 ms, slowest 4135 ms
+- Turns: 117, model calls: 13
+- Tokens: 3965 in, 296 out (chat model only, embeddings not counted)
+- Time per turn: median 7 ms, slowest 7663 ms
 
 ## Failures
 None.

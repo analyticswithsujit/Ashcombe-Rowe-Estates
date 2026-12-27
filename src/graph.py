@@ -88,6 +88,8 @@ _RETRY = {
 }
 _MONEY_WORDS = re.compile(r"budget|£|\d\s*(?:k|m|million|thousand)\b")
 _ASKS_ABOUT_US = re.compile(r"(?:do|does|are|what|why|how much)\b.*\byou\b")
+_YOUR = re.compile(r"\byour\b")
+_MINE = re.compile(r"\b(?:i|my|me)\b")
 GOODBYE = "Thank you for chatting with us. Goodbye."
 ENDED_MESSAGE = f"This chat has ended. For anything else, please call {OFFICE_NUMBER}."
 OFF_TOPIC = ("Sorry, I can only help with buying or selling a home with Ashcombe & Rowe.")
@@ -179,9 +181,12 @@ def build_graph(deps: Deps):
             found = answer_question(sentence)
             if found:
                 replies.append(found)
+            elif parse_budget(sentence) is not None and nlu.asks_about_rules(sentence):
+                replies.append(NOT_FOUND)         # never read it as their budget
             elif _has_value(step, sentence):     # "Is £2m enough?"
                 rest.append(sentence)
-            elif sentence.endswith("?"):
+            elif sentence.endswith("?") or (step is Step.ANYTHING_ELSE
+                                             and nlu.yes_no(sentence) is None):
                 replies.append(NOT_FOUND)
             else:
                 rest.append(sentence)
@@ -195,6 +200,11 @@ def build_graph(deps: Deps):
             update["stop"] = True
         return update
 
+    def _about_the_agency(text: str) -> bool:
+        """"your selling fees" asks about us; "sell your way, my house" does not."""
+        low = text.lower()
+        return bool(_YOUR.search(low)) and not _MINE.search(low)
+
     def _has_value(step: Step, text: str) -> bool:
         """Does the text contain what the current step is waiting for?"""
         if step in (Step.A_BUDGET, Step.B_BUDGET, Step.C_BUDGET):
@@ -203,7 +213,8 @@ def build_graph(deps: Deps):
             return parse_postcode(text) is not None
         if step in (Step.PHONE, Step.EMAIL):
             return parse_phone(text) is not None or parse_email(text) is not None
-        if _ASKS_ABOUT_US.match(text.lower()):    # "Do you sell boats?" is not "sell"
+        # "Do you sell boats?" and "so what are your selling fees" are not "sell"
+        if _ASKS_ABOUT_US.match(text.lower()) or _about_the_agency(text):
             return False
         return (nlu.intent(text) is not None or nlu.category(text) is not None
                 or bool(find_property(deps.properties, text)))
@@ -349,8 +360,14 @@ def build_graph(deps: Deps):
             update["step"] = Step.NAME
         elif not found:
             nothing_to_say = not state["replies"] and step in _RETRY
-            if nothing_to_say:
-                update["replies"] = state["replies"] + [_RETRY[step]]
+            # "Oxford branch opening times" has no question word, but the data can answer it
+            if (not state["replies"] and step not in (Step.NAME, Step.C_PROPERTY, Step.C_WHICH)
+                    and len(text.split()) > 2 and (info := answer_question(text))):
+                update["replies"] = [info]
+            elif nothing_to_say:
+                # "how long have you been trading" is a question, not a badly typed amount
+                asked = nlu.is_question(text) and re.search(r"\byour?\b", text.lower())
+                update["replies"] = state["replies"] + [NOT_FOUND if asked else _RETRY[step]]
         return update
 
     def from_model(step: Step, text: str) -> dict:
@@ -375,10 +392,18 @@ def build_graph(deps: Deps):
         """E3: yes -> reassist, no -> goodbye."""
         wanted, kind = nlu.intent(text), nlu.category(text)
         reply = nlu.yes_no(text)
+        if _about_the_agency(text):              # not the start of a new journey
+            wanted = kind = None
         if reply is False and not (wanted or kind):
             return {"replies": state["replies"] + [GOODBYE], "step": Step.ENDED, "stop": True}
+        # "your opening hours please" is a question, although it reads like a yes
+        if (not (wanted or kind) and reply is not False and not state["replies"]
+                and len(text.split()) > 2 and (found := answer_question(text))):
+            return {"replies": [found, QUESTIONS[Step.ANYTHING_ELSE]], "stop": True}
         if reply is None and not (wanted or kind):
-            return {"replies": state["replies"] + [QUESTIONS[Step.ANYTHING_ELSE]], "stop": True}
+            unknown = [NOT_FOUND] if _about_the_agency(text) and not state["replies"] else []
+            return {"replies": state["replies"] + unknown + [QUESTIONS[Step.ANYTHING_ELSE]],
+                    "stop": True}
         cleared = {key: None for key in _JOURNEY_KEYS}
         if wanted or kind:
             return cleared | {"intent": wanted or "buy", "category": kind,

@@ -18,7 +18,10 @@ _NEW = re.compile(r"\b(new[\s-]?build|brand[\s-]new|newly built|off[\s-]plan)\b|
 _RESALE = re.compile(r"\b(re-?sale|second[\s-]?hand|existing home|older|period home|lived[\s-]in)\b")
 _NEVER_LIVED_IN = re.compile(r"\b(?:nobody|no one|no-one|never)\b.{0,20}\blived[\s-]in\b")
 _QUESTION_START = re.compile(
-    r"^(what|when|where|who|which|why|how|do|does|did|are|is|can|could|would|will|have|has|tell me)\b")
+    # people often type no "?" and start with "from which year..." or "so what..."
+    r"^(?:(?:and|so|ok|okay|also|but|please|from|since|in|on|at|for|by)\b[\s,]+)*"
+    r"(what|when|where|who|which|why|how|do|does|did|are|is|can|could|would|will|have|has|tell me"
+    r"|may i know|i (?:want|would like|need) to know|(?:do you )?know (?:any|some))\b")
 _BYE = re.compile(r"^\s*(bye|goodbye|quit|exit|stop|end chat)\W*$")
 _INJECTION = re.compile(
     r"\b(ignore|forget|disregard|override)\b.{0,40}\b(instructions?|rules?|prompt)\b"
@@ -34,6 +37,17 @@ _NAME_PREFIX = re.compile(
     re.IGNORECASE)
 _NOT_NAMES = {"yes", "no", "ok", "okay", "hi", "hello", "hey", "buy", "sell", "selling",
               "buying", "thanks", "sure", "help", "looking", "want", "why", "none", "a", "the"}
+
+
+# "Do you handle cheaper homes under a million" asks about us. It is not a budget.
+_ABOUT_RULES = re.compile(r"\b(cheaper|cheapest|minimum|fee|fees|charge|charges|commission)\b")
+_ASKS_WHAT_WE_DO = re.compile(r"\bdo you (?:ever )?(?:handle|deal|sell|cover|offer|cater|do|work)\b")
+
+
+def asks_about_rules(text: str) -> bool:
+    """Used only on questions that contain an amount."""
+    low = text.lower()
+    return bool(_ABOUT_RULES.search(low) or _ASKS_WHAT_WE_DO.search(low))
 
 
 def has_nothing_in_mind(text: str) -> bool:

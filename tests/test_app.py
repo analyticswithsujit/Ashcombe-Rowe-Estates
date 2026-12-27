@@ -31,3 +31,31 @@ def test_ended_chat_blocks_input_and_can_restart(app):
     assert "under £1 million" in reply and app.chat_input[0].disabled
     app.button[0].click().run()
     assert len(app.session_state["history"]) == 1 and not app.chat_input[0].disabled
+
+
+def click(app, key):
+    app.button(key=key).click().run()
+    assert not app.exception
+
+
+def test_quick_reply_buttons_walk_the_flow_and_show_cards(app):
+    say(app, "Hi", "Asha")
+    for key in ("quick_I want to buy", "quick_no", "quick_new build"):
+        click(app, key)
+    say(app, "2m", "GU5 7AQ")
+    assert len(app.session_state["history"][-1][3]) == 5      # five property cards
+    assert any("£1,070,000" in m.value for m in app.markdown)
+
+
+def test_common_question_button_keeps_the_current_step(app):
+    say(app, "Hi", "Asha")
+    click(app, "faq_When was the company founded?")
+    reply = app.session_state["history"][-1][1]
+    assert "2004" in reply and "buy or sell" in reply
+
+
+def test_side_panel_masks_contact_details(app):
+    say(app, "Hi", "Asha", "sell", "GU1 3YD", "07700 900123", "asha@example.com")
+    shown = " ".join(t.value for t in app.sidebar.text)
+    assert "Name: Asha" in shown and "••••• 0123" in shown and "a•••@example.com" in shown
+    assert "07700 900123" not in shown and "asha@example.com" not in shown

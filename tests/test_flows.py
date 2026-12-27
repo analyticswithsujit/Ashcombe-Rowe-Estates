@@ -2,10 +2,13 @@
 
 import pytest
 
-from src.chat import ChatBot
+from src.chat import ChatBot, build_deps
+from src.config import Settings
+from src.data_loader import load_faqs
 from src.graph import GOODBYE, Deps
 from src.leads import Lead
-from src.rag import FaqIndex
+from src.rag import FaqIndex, reword
+from src.state import Step
 from src.tools import Extracted, ToolChoice
 
 CONTACT = ["07700 900123", "asha@example.com"]
@@ -358,3 +361,64 @@ def test_which_one_list_does_not_repeat_the_name(chat):
     reply = chat.say("Fairview Terrace")
     assert "1. Apartment 1, Fairview Terrace, 55 Austen Road (GU5 7AQ)" in reply
     assert reply.count("Apartment 1, Fairview Terrace") == 1
+
+
+@pytest.mark.parametrize("question", [
+    "from which year you are active",      # no "?" and does not start with "which"
+    "so what are your selling fees",
+    "your selling fees please",
+])
+def test_question_without_question_mark_after_contact(chat, question):
+    chat.say("Hi", "Asha", "sell", "GU1 3YD", *CONTACT)
+    reply = chat.say(question)
+    assert reply.count("anything else") == 1
+    assert not reply.startswith("Someone will get in touch")    # something was said first
+    assert chat.step == "e3_anything_else"
+    assert "Goodbye" in chat.say("no")
+
+
+def test_request_without_question_words_is_answered_mid_flow(chat):
+    buyer(chat, "resale")
+    reply = chat.say("Oxford branch opening hours")
+    assert "didn't understand" not in reply and "What is your budget?" in reply
+    assert chat.step == "b1_budget"
+    assert "didn't understand" in chat.say("something around that")
+
+
+def test_unknown_question_without_question_mark_is_not_called_a_bad_amount(chat):
+    buyer(chat, "resale")
+    reply = chat.say("how many awards have you won")
+    assert "I don't have that information" in reply and "What is your budget?" in reply
+
+
+@pytest.mark.parametrize("question", [
+    "do you handle cheaper homes under a million",
+    "Do you sell new builds under £1m?",
+    "what is your fee on 900k",
+])
+def test_question_with_an_amount_does_not_end_the_chat(question):
+    bot = ChatBot(build_deps(Settings("gemini", "", "", "", "none", "", "")))
+    session = bot.new_session()
+    for message in ["hello", "Sam", "buy", "no", "new build", question]:
+        bot.send(session, message)
+    assert bot.step(session) is Step.A_BUDGET
+    bot.send(session, "2m")
+    assert bot.step(session) is Step.A_POSTCODE
+
+
+@pytest.mark.parametrize("answer", ["Is £2m enough?", "do you have anything under 2m", "900k"])
+def test_a_real_budget_is_still_read(answer):
+    bot = ChatBot(build_deps(Settings("gemini", "", "", "", "none", "", "")))
+    session = bot.new_session()
+    for message in ["hello", "Sam", "buy", "no", "resale", answer]:
+        bot.send(session, message)
+    assert bot.step(session) is Step.B_POSTCODE
+
+
+@pytest.mark.parametrize("question,faq_id", [
+    ("how long have you been trading", "FAQ-003"),
+    ("know anyone who can help me get a home loan?", "FAQ-035"),
+])
+def test_everyday_wording_finds_the_faq(question, faq_id):
+    index = FaqIndex(load_faqs())
+    assert faq_id in [f.faq_id for f in index.search(reword(question))]

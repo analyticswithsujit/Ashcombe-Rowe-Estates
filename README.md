@@ -27,6 +27,10 @@ python -m eval.make_transcripts # sample conversations in transcripts/
 ```
 On a free tier add `--delay 5` to the eval commands.
 
+The web chat adds quick-reply buttons, a progress bar, property cards, a summary of the enquiry
+(contact details masked) and a Developer view with time, model calls and tokens. Buttons send the
+same text a visitor could type, so the rules and the model behave exactly as in the CLI.
+
 ## Models
 Set in `.env`; no code change is needed.
 `LLM_PROVIDER`: gemini, openai, groq, openrouter, cerebras, mistral, ollama.
@@ -51,6 +55,9 @@ and is a reasonable choice with a Groq or Cerebras chat key. The set is small, s
 the two models and does not measure real-world accuracy. Search times are from one laptop.
 
 **Tested with:** Gemini, `gemini-3.5-flash-lite` and `gemini-embedding-001`; also local `all-MiniLM-L6-v2` embeddings.
+Also tested with Groq, `openai/gpt-oss-20b` with Gemini embeddings: 23 of 23 scripted
+conversations and 32 of 32 hostile inputs passed. Groq's free tier limits requests per day; when
+that limit was hit in testing, the bot kept answering with its plain rules.
 Other providers are supported by the code but were not tested.
 
 ### API
@@ -69,7 +76,7 @@ The Dockerfile has not been build-tested.
 Each turn is logged to `output/traces.jsonl`: step, time, model calls, tokens and cost.
 No message text is stored. Set `LLM_PRICE_INPUT` and `LLM_PRICE_OUTPUT` to get a cost
 (embedding cost is not included). LangSmith can be switched on with its usual variables;
-message text is hidden from it by default.
+message text is hidden from it by default. Checked with a real LangSmith project: each turn appears as one LangGraph run.
 
 ## Architecture
 ```mermaid

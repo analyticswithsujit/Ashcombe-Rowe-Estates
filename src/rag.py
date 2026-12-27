@@ -159,8 +159,22 @@ def make_selector(chat_model, provider: str) -> Selector:
     return select
 
 
+_EVERYDAY_WORDS = (
+    (re.compile(r"\bhow long (?:have|has) .*?\b(?:trading|in business|been going|been around)\b", re.I),
+     "when was the company founded"),
+    (re.compile(r"\bhome ?loans?\b", re.I), "mortgage"),
+)
+
+
+def reword(question: str) -> str:
+    """'how long have you been trading' -> the wording the FAQ file uses."""
+    for pattern, plain in _EVERYDAY_WORDS:
+        question = pattern.sub(plain, question)
+    return question
+
+
 def answer_faq(question: str, index: FaqIndex, select: Selector | None = None) -> FaqAnswer:
-    safe_question = mask_pii(question)
+    safe_question = reword(mask_pii(question))
     candidates = index.search(safe_question)
 
     chosen: list[str] | None = None

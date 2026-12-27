@@ -71,6 +71,27 @@ def valid_budget(amount: int) -> bool:
     return _SMALLEST_BARE_AMOUNT <= amount <= _LARGEST_AMOUNT
 
 
+_NUMBER_WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+                 "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
+_ONE_TO_TEN = "|".join(_NUMBER_WORDS)
+_SPACED = re.compile(r"(?<![\d.,+])\b([1-9]\d{0,2}(?: \d{3})*) 000\b(?![\d.,])")
+_WORD_MILLIONS = re.compile(
+    rf"\b({_ONE_TO_TEN})( and a half| point five)? (million|mil|m)\b( and a half)?")
+_WORD_THOUSANDS = re.compile(rf"\b({_ONE_TO_TEN}) hundred(?: and fifty)? (?:thousand|k)\b")
+
+
+def _words_to_figures(text: str) -> str:
+    """'two and a half million' -> '2.5 million', '1 200 000' -> '1200000'."""
+    text = _SPACED.sub(lambda m: m.group(1).replace(" ", "") + "000", text)
+    text = _WORD_THOUSANDS.sub(
+        lambda m: f"{_NUMBER_WORDS[m.group(1)] * 100 + (50 if 'fifty' in m.group(0) else 0)}k", text)
+    text = re.sub(r"\ba million and a half\b", "1.5 million", text)
+    text = re.sub(r"\ba couple (?:of )?million\b", "2 million", text)
+    return _WORD_MILLIONS.sub(
+        lambda m: f"{_NUMBER_WORDS[m.group(1)] + (0.5 if m.group(2) or m.group(4) else 0)} million",
+        text)
+
+
 def parse_budget(text: str) -> int | None:
     """'£1.5m', '1,200,000', '1.2 million', '950k' -> whole pounds.
 
@@ -82,6 +103,7 @@ def parse_budget(text: str) -> int | None:
     cleaned = _POSTCODE.sub(" ", text.lower())
     cleaned = _PHONE_LIKE.sub(" ", cleaned)        # ignore phone numbers
     cleaned = _NEGATIVE.sub(" ", cleaned)          # "-5 million" is not a budget
+    cleaned = _words_to_figures(cleaned)
     cleaned = re.sub(r"\bhalf a million\b", "0.5 million", cleaned)
     cleaned = re.sub(r"\b(?:a|one) million\b", "1 million", cleaned)
     cleaned = _NEGATED.sub(" ", cleaned)

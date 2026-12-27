@@ -60,3 +60,13 @@ def test_phone(text, expected):
 @pytest.mark.parametrize("text", ["12345", "0000000000", "call me", "077009001234567"])
 def test_not_a_phone(text):
     assert parse_phone(text) is None
+
+
+@pytest.mark.parametrize("text,amount", [
+    ("1 200 000", 1_200_000), ("950 000", 950_000), ("two million", 2_000_000), ("a couple of million", 2_000_000),
+    ("one and a half million", 1_500_000), ("a million and a half", 1_500_000),
+    ("two point five million", 2_500_000), ("nine hundred thousand", 900_000),
+    ("around three million pounds", 3_000_000), ("07700 900 000", None),
+])
+def test_budget_in_words_or_with_spaces(text, amount):
+    assert parse_budget(text) == amount

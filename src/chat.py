@@ -50,6 +50,7 @@ class ChatBot:
         self._trace_path = trace_path          # None: keep metrics in memory only
         self._graph = build_graph(deps)
         self.last_metrics = TurnMetrics()
+        self.listings = {p.property_id: p for p in deps.properties}   # read by the web page
 
     @staticmethod
     def new_session() -> str:
@@ -79,3 +80,7 @@ class ChatBot:
 
     def ended(self, session_id: str) -> bool:
         return self.step(session_id) is Step.ENDED
+
+    def details(self, session_id: str) -> dict:
+        """A copy of what the bot remembers, for showing on screen. Read only."""
+        return dict(self._graph.get_state({"configurable": {"thread_id": session_id}}).values)
