@@ -173,6 +173,21 @@ def reword(question: str) -> str:
     return question
 
 
+# A fee question that does not say whether it is about buying or selling
+_ANY_FEE = re.compile(
+    r"\b(?:what(?:'s| is| are)? (?:your|the) (?:fees?|commission|charges)"
+    r"|how much (?:are your (?:fees|charges)|is your (?:fee|commission)"
+    r"|(?:do|will|would) you (?:charge|take))"
+    r"|what (?:do|will|would) you charge"
+    r"|do you charge (?:a |any )?(?:fees?|commission))"
+    r"(?: me)?\s*[?.!]*$", re.I)
+
+
+def for_seller(question: str) -> str:
+    """A seller asking about "your fees" means the selling fees, not the buyer's."""
+    return "What are your selling fees?" if _ANY_FEE.search(question.strip()) else question
+
+
 def answer_faq(question: str, index: FaqIndex, select: Selector | None = None) -> FaqAnswer:
     safe_question = reword(mask_pii(question))
     candidates = index.search(safe_question)

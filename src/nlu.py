@@ -9,8 +9,9 @@ _NOTHING_IN_MIND = re.compile(
     r"\bjust (?:\w+ )?(?:browsing|looking)\b|\b(?:still (?:looking|searching|deciding)|not yet"
     r"|nothing (?:specific|particular)|none in particular|open to (?:anything|options|ideas))\b")
 _NOT_WANTED = re.compile(
-    r"\b(?:not|n't|no longer)\s+(?:(?:want|wanting|looking|going|trying)\s+(?:to\s+)?)?"
-    r"(?:buy|sell)\w*")
+    r"(?:\bnot|\bno longer|n['’]t|\b(?:dont|wont|cant|isnt|arent|doesnt|aint))\s+"
+    r"(?:(?:want|wanting|looking|going|trying)\s+(?:to\s+)?)?"
+    r"(?:buy|sell)\w*(?:\s+(?:or|and)\s+(?:buy|sell)\w*)?")
 _BUY = re.compile(r"\b(buy|buying|buyer|purchase|purchasing|looking for (?:a|an) (?:home|house|flat|apartment|property))\b")
 _SELL = re.compile(r"\b(sell|selling|seller|put .* on the market)\b")
 _SWITCH = re.compile(r"\b(actually|instead|rather|changed my mind|i want|i'?d like|i would like|looking to)\b")

@@ -422,3 +422,25 @@ def test_a_real_budget_is_still_read(answer):
 def test_everyday_wording_finds_the_faq(question, faq_id):
     index = FaqIndex(load_faqs())
     assert faq_id in [f.faq_id for f in index.search(reword(question))]
+
+
+@pytest.mark.parametrize("question", ["what are your fees?", "How much do you charge?",
+                                      "what commission do you take? and what are your fees?"])
+def test_seller_fee_question_gets_the_selling_fee(question):
+    bot = ChatBot(build_deps(Settings("gemini", "", "", "", "none", "", "")))
+    session = bot.new_session()
+    for message in ("hello", "Sam", "sell"):
+        bot.send(session, message)
+    reply = bot.send(session, question)
+    assert "1.5%" in reply and "do not charge buyers" not in reply
+
+
+@pytest.mark.parametrize("message", ["I don't want to buy, I want to sell",
+                                     "dont want to buy, want to sell",
+                                     "I don’t want to buy. I want to sell"])
+def test_negated_buy_means_sell(message):
+    bot = ChatBot(build_deps(Settings("gemini", "", "", "", "none", "", "")))
+    session = bot.new_session()
+    for first in ("hello", "Sam"):
+        bot.send(session, first)
+    assert "What is your postcode?" in bot.send(session, message)

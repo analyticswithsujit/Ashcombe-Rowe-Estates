@@ -38,7 +38,7 @@ from src.parsers import (
     unclear_amount,
     valid_budget,
 )
-from src.rag import NOT_FOUND, FaqIndex, Selector, answer_faq
+from src.rag import NOT_FOUND, FaqIndex, Selector, answer_faq, for_seller
 from src.rules import (
     OFFICE_NUMBER,
     Decision,
@@ -149,7 +149,7 @@ def build_graph(deps: Deps):
 
     # ------------------------------------------------------- side questions
 
-    def answer_question(question: str) -> str | None:
+    def answer_question(question: str, role: str | None = None) -> str | None:
         """Reply from the property file or faq.csv. None if neither knows."""
         homes = find_property(deps.properties, question)
         choice = None
@@ -164,6 +164,8 @@ def build_graph(deps: Deps):
             return " ".join(details(p) for p in homes)
         if choice and choice.name == "lookup_property":
             return None
+        if role == "sell":
+            question = for_seller(question)
         answer = answer_faq(question, deps.faq_index, deps.select_faq)
         return answer.text if answer.found else None
 
@@ -171,6 +173,7 @@ def build_graph(deps: Deps):
         step = state["step"]
         sentences = nlu.split_sentences(state["answer"])
         replies, rest = [], []
+        role = nlu.intent(state["answer"]) or state.get("intent")
         for sentence in sentences:
             # A property named in the first message goes to lane C instead
             names_property = (step is Step.OPENING and nlu.intent(sentence) != "sell"
@@ -178,7 +181,7 @@ def build_graph(deps: Deps):
             if not nlu.is_question(sentence) or names_property:
                 rest.append(sentence)
                 continue
-            found = answer_question(sentence)
+            found = answer_question(sentence, role)
             if found:
                 replies.append(found)
             elif parse_budget(sentence) is not None and nlu.asks_about_rules(sentence):
@@ -362,7 +365,7 @@ def build_graph(deps: Deps):
             nothing_to_say = not state["replies"] and step in _RETRY
             # "Oxford branch opening times" has no question word, but the data can answer it
             if (not state["replies"] and step not in (Step.NAME, Step.C_PROPERTY, Step.C_WHICH)
-                    and len(text.split()) > 2 and (info := answer_question(text))):
+                    and len(text.split()) > 2 and (info := answer_question(text, state.get("intent")))):
                 update["replies"] = [info]
             elif nothing_to_say:
                 # "how long have you been trading" is a question, not a badly typed amount
