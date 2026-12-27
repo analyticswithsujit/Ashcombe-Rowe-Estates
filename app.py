@@ -53,6 +53,19 @@ COMMON_QUESTIONS = [
 ]
 
 
+# Fixed text only. Nothing a visitor types is ever put into this HTML.
+HERO = f"""
+<div style="background:linear-gradient(135deg,#0F5C4C,#123A31);border-radius:14px;
+     padding:18px 22px;margin-bottom:8px;border-bottom:4px solid #C9A44C">
+  <div style="color:#FFFFFF;font-size:1.6rem;font-weight:700">🏡 Ashcombe &amp; Rowe Estates</div>
+  <div style="color:#D9E7E2;font-size:.9rem;margin-top:4px">
+    Buy or sell with confidence · London, Surrey and Oxford</div>
+  <div style="display:inline-block;margin-top:10px;padding:4px 12px;border-radius:999px;
+       border:1px solid #C9A44C;color:#F3DC9B;font-size:.82rem">📞 {OFFICE_NUMBER}</div>
+</div>
+"""
+
+
 @st.cache_resource
 def load_bot() -> ChatBot:
     """Built once: data, models and FAQ index are shared by all visitors."""
@@ -144,6 +157,20 @@ def mask(value: str) -> str:
     return "••••• " + value[-4:]
 
 
+def show_stages(current: int, finished: bool) -> None:
+    """The five stages of an enquiry, with the current one highlighted."""
+    st.subheader("🧭 Progress")
+    lines = []
+    for number, name in enumerate(STAGES):
+        if number < current or (finished and number == current):
+            lines.append(f"✅ {name}")
+        elif number == current:
+            lines.append(f"🟢 **{name}**")
+        else:
+            lines.append(f"⚪ :gray[{name}]")
+    st.markdown("  \n".join(lines))
+
+
 def show_enquiry(bot: ChatBot, details: dict) -> None:
     """What the bot has understood so far."""
     home = bot.listings.get(details.get("property_id"))
@@ -178,8 +205,7 @@ typed = st.chat_input(
 message = typed or st.session_state.pending
 st.session_state.pending = None
 
-st.title("🏡 Ashcombe & Rowe Estates")
-st.caption(f"Buy or sell with confidence · London, Surrey and Oxford · 📞 {OFFICE_NUMBER}")
+st.markdown(HERO, unsafe_allow_html=True)
 progress = st.empty()
 
 for item in st.session_state.history:
@@ -216,6 +242,10 @@ else:
 
 with st.sidebar:
     st.button("➕ New chat", on_click=new_chat, args=(bot,), use_container_width=True, key="new")
+    if not ended:
+        show_stages(STAGE_OF[step], finished=step is Step.ANYTHING_ELSE)
+    elif details.get("email"):
+        show_stages(len(STAGES) - 1, finished=True)
     show_enquiry(bot, details)
     if not ended:
         st.subheader("💬 Ask us anything")

@@ -3,6 +3,17 @@
 A chatbot that qualifies buyers and sellers by following the supplied flowchart exactly,
 answers company questions from the FAQ, and saves qualified leads for the sales team.
 
+## At a glance
+| Visitor | Qualifies when | Otherwise |
+|---|---|---|
+| New-build buyer (lane A) | budget of £1,000,000 or more and an available new-build at the postcode within budget | M1, M2 or M3 |
+| Resale buyer (lane B) | an available resale home at the postcode; budget is recorded, not filtered | M2 or M3 |
+| Specific property (lane C) | the property is available | offers a similar home through lane A or B |
+| Seller (lane D) | postcode is in the seller coverage list | M2 |
+
+Qualified visitors give a phone number and email (lane E). Sample conversations are in
+[`transcripts/`](transcripts/).
+
 ## Setup
 Python 3.10 or newer.
 
@@ -70,7 +81,7 @@ docker build -t ashcombe-bot .
 docker run --env-file .env -p 8000:8000 ashcombe-bot
 docker run --env-file .env -p 8501:8501 ashcombe-bot streamlit run app.py --server.address 0.0.0.0
 ```
-The Dockerfile has not been build-tested.
+GitHub Actions (`.github/workflows/ci.yml`) builds the image, runs the tests inside it and checks that the API and web chat start.
 
 ### Observability
 Each turn is logged to `output/traces.jsonl`: step, time, model calls, tokens and cost.
@@ -80,17 +91,20 @@ message text is hidden from it by default. Checked with a real LangSmith project
 
 ## Architecture
 ```mermaid
-flowchart LR
-    U[Visitor] --> G[guard]
-    G --> S[side questions] --> C[collect]
-    C --> N[name / buy or sell]
-    C --> A[lane A new-build]
-    C --> B[lane B resale]
-    C --> P[lane C property]
-    C --> D[lane D seller]
-    A & B & P & D -->|qualified| E[contact and save lead]
-    S <--> F[(FAQ search)]
+flowchart TD
+    U[Visitor message] --> G{guard<br/>trick or off-topic?}
+    G -->|yes| R[decline and repeat the question]
+    G -->|no| S[side questions]
+    S <--> F[(FAQ search: Chroma + keywords)]
     S <--> H[(property file)]
+    S --> C[collect<br/>rules first, model second]
+    C --> L[lane logic in plain Python]
+    L --> A[A new-build]
+    L --> B[B resale]
+    L --> P[C property]
+    L --> D[D seller]
+    A & B & P & D -->|qualified| E[E contact details, save lead]
+    A & B & D -->|not qualified| M[M1 / M2 / M3 and office number]
 ```
 Each message is one run of a LangGraph graph. A checkpointer keeps the step and the answers,
 so after a side question the bot repeats the same question.
